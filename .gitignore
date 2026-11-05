@@ -1,0 +1,19 @@
+# Build directories
+build/
+build-*/
+
+# Compiled binaries
+*.exe
+*.o
+*.obj
+*.a
+*.dll
+*.so
+
+# Temporary test files
+t.c
+test.cpp
+
+# Generated PCAP outputs
+blocked_*.pcap
+filtered_test.pcap
