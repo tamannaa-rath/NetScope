@@ -37,6 +37,8 @@ void FastPathProcessor::stop() {
     if (!running_) return;
     
     running_ = false;
+    
+    // Close the queue: run() finishes every packet already queued, then exits.
     input_queue_.shutdown();
     
     if (thread_.joinable()) {
@@ -48,12 +50,18 @@ void FastPathProcessor::stop() {
 }
 
 void FastPathProcessor::run() {
-    while (running_) {
-        // Get packet from input queue
+    while (true) {
+        // Wait up to 100 ms for a packet, so idle time can be used for cleanup.
         auto job_opt = input_queue_.popWithTimeout(std::chrono::milliseconds(100));
         
         if (!job_opt) {
-            // Periodically cleanup stale connections
+            // Exit only when the queue is closed AND empty. A closed queue
+            // accepts no new packets, so once it is empty it stays empty.
+            if (input_queue_.isShutdown() && input_queue_.empty()) {
+                break;
+            }
+            
+            // Idle: clean up stale connections
             conn_tracker_.cleanupStale(std::chrono::seconds(300));
             continue;
         }

@@ -88,17 +88,21 @@ void DPIEngine::stop() {
     
     running_ = false;
     
-    // Stop LB threads first (they feed FPs)
+    // Shut the pipeline down from the front to the back. Each stage closes its
+    // input queue, finishes every packet still in it, and only then exits, so
+    // the next stage is still running to receive those packets.
+    
+    // 1. Load balancers pass their remaining packets to the fast paths.
     if (lb_manager_) {
         lb_manager_->stopAll();
     }
     
-    // Stop FP threads
+    // 2. Fast paths inspect their remaining packets and send them to output.
     if (fp_manager_) {
         fp_manager_->stopAll();
     }
     
-    // Stop output thread
+    // 3. The output thread writes the remaining packets to the file.
     output_queue_.shutdown();
     if (output_thread_.joinable()) {
         output_thread_.join();
@@ -108,13 +112,11 @@ void DPIEngine::stop() {
 }
 
 void DPIEngine::waitForCompletion() {
-    // Wait for reader to finish
+    // Wait for reader to finish. No sleeping is needed after this:
+    // stop() drains every queue before the threads exit.
     if (reader_thread_.joinable()) {
         reader_thread_.join();
     }
-    
-    // Wait a bit for queues to drain
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     
     // Signal completion
     processing_complete_ = true;
@@ -146,13 +148,10 @@ bool DPIEngine::processFile(const std::string& input_file,
     // Start reader thread
     reader_thread_ = std::thread(&DPIEngine::readerThreadFunc, this, input_file);
     
-    // Wait for completion
+    // Wait until every packet has been read
     waitForCompletion();
     
-    // Give some time for final packets to process
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    
-    // Stop all threads
+    // Stop all threads; this finishes every packet still in the pipeline
     stop();
     
     // Close output file
@@ -284,12 +283,10 @@ PacketJob DPIEngine::createPacketJob(const PacketAnalyzer::RawPacket& raw,
 }
 
 void DPIEngine::outputThreadFunc() {
-    while (running_ || !output_queue_.empty()) {
-        auto job_opt = output_queue_.popWithTimeout(std::chrono::milliseconds(100));
-        
-        if (job_opt) {
-            writeOutputPacket(*job_opt);
-        }
+    // Write packets until the output queue is closed and empty. (Checking
+    // running_ here could exit early while fast paths are still sending.)
+    while (auto job_opt = output_queue_.pop()) {
+        writeOutputPacket(*job_opt);
     }
 }
 

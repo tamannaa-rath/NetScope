@@ -19,9 +19,10 @@ include_directories(${CMAKE_SOURCE_DIR}/include)
 add_executable(packet_analyzer ${SOURCES})
 
 
-# DPI Engine
-add_executable(dpi_engine
-    src/main_dpi.cpp
+# DPI engine core, shared by the program and the tests
+find_package(Threads REQUIRED)
+
+add_library(dpi_core STATIC
     src/dpi_engine.cpp
     src/load_balancer.cpp
     src/fast_path.cpp
@@ -33,12 +34,24 @@ add_executable(dpi_engine
     src/packet_parser.cpp
 )
 
-target_include_directories(dpi_engine PRIVATE
+target_include_directories(dpi_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-find_package(Threads REQUIRED)
-target_link_libraries(dpi_engine PRIVATE Threads::Threads)
+target_link_libraries(dpi_core PUBLIC Threads::Threads)
+
+
+# DPI Engine
+add_executable(dpi_engine src/main_dpi.cpp)
+target_link_libraries(dpi_engine PRIVATE dpi_core)
+
+
+# Tests (run with: ctest --test-dir build --output-on-failure)
+enable_testing()
+
+add_executable(pipeline_shutdown_test tests/pipeline_shutdown_test.cpp)
+target_link_libraries(pipeline_shutdown_test PRIVATE dpi_core)
+add_test(NAME pipeline_shutdown_test COMMAND pipeline_shutdown_test)
 
 
 # For macOS, we might need to link against system libraries later

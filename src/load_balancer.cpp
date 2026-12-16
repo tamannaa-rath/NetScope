@@ -37,6 +37,9 @@ void LoadBalancer::stop() {
     if (!running_) return;
     
     running_ = false;
+    
+    // Close the queue: no new packets are accepted, but run() keeps going
+    // until every packet already queued has been passed on, then returns.
     input_queue_.shutdown();
     
     if (thread_.joinable()) {
@@ -47,14 +50,10 @@ void LoadBalancer::stop() {
 }
 
 void LoadBalancer::run() {
-    while (running_) {
-        // Get packet from input queue (with timeout to check running flag)
-        auto job_opt = input_queue_.popWithTimeout(std::chrono::milliseconds(100));
-        
-        if (!job_opt) {
-            continue;  // Timeout or shutdown
-        }
-        
+    // pop() waits for the next packet. After stop() closes the queue it still
+    // hands out every packet left in it, and returns nothing only once the
+    // queue is both closed and empty. So the loop ends with nothing left behind.
+    while (auto job_opt = input_queue_.pop()) {
         packets_received_++;
         
         // Select target FP based on five-tuple hash
