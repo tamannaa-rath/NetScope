@@ -73,7 +73,7 @@ void FastPathProcessor::run() {
         
         // Call output callback
         if (output_callback_) {
-            output_callback_(*job_opt, action);
+            output_callback_(std::move(*job_opt), action);
         }
         
         // Update stats

@@ -30,7 +30,9 @@ namespace DPI {
 // ============================================================================
 
 // Callback type for packet output (forwarding)
-using PacketOutputCallback = std::function<void(const PacketJob&, PacketAction)>;
+// Receives each packet once the fast path is done with it. The packet is
+// passed as an rvalue so the receiver can take its bytes without copying.
+using PacketOutputCallback = std::function<void(PacketJob&&, PacketAction)>;
 
 class FastPathProcessor {
 public:

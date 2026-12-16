@@ -16,8 +16,11 @@ TEST(PacketParser, ParsesTcpPacket) {
 
     EXPECT_EQ(parsed.ether_type, 0x0800);
     EXPECT_TRUE(parsed.has_ip);
-    EXPECT_EQ(parsed.src_ip, "10.0.0.200");
-    EXPECT_EQ(parsed.dest_ip, "93.184.216.34");
+    EXPECT_EQ(PacketParser::ipToString(parsed.src_ip), "10.0.0.200");
+    EXPECT_EQ(PacketParser::ipToString(parsed.dest_ip), "93.184.216.34");
+    EXPECT_EQ(parsed.src_ip, 0xC800000Au);  // first octet in the lowest byte
+    EXPECT_EQ(PacketParser::macToString(parsed.src_mac.data()), "bb:bb:bb:bb:bb:bb");
+    EXPECT_EQ(PacketParser::macToString(parsed.dest_mac.data()), "aa:aa:aa:aa:aa:aa");
     EXPECT_EQ(parsed.protocol, TCP);
     EXPECT_TRUE(parsed.has_tcp);
     EXPECT_FALSE(parsed.has_udp);

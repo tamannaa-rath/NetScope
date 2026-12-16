@@ -90,6 +90,17 @@ TEST(Engine, BlocksWildcardDomain) {
     EXPECT_EQ(r.written, 10);
 }
 
+TEST(Engine, BlocksSourceIp) {
+    // The parser reads IPs as numbers and the rules parse them from text;
+    // this checks both use the same byte order. Every packet in the sample
+    // comes from 192.168.1.10.
+    auto r = runEngine("engine_blockip", 2, 2,
+                       [](DPIEngine& e) { e.getRuleManager().blockIP("192.168.1.10"); });
+    EXPECT_EQ(r.total, 13u);
+    EXPECT_EQ(r.dropped, 13u);
+    EXPECT_EQ(r.written, 0);
+}
+
 TEST(Engine, CountsAddUpForEveryThreadLayout) {
     for (auto [lbs, fps] : {std::pair{1, 1}, std::pair{1, 4}, std::pair{4, 1}, std::pair{3, 2}}) {
         auto r = runEngine("engine_layout", lbs, fps, [](DPIEngine& e) { e.blockApp("GitHub"); });

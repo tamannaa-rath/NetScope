@@ -59,15 +59,19 @@ struct ParsedPacket {
     uint32_t timestamp_usec;
     
     // Ethernet layer
-    std::string src_mac;
-    std::string dest_mac;
+    std::array<uint8_t, 6> src_mac{};
+    std::array<uint8_t, 6> dest_mac{};
     uint16_t ether_type;
     
     // IP layer (if present)
     bool has_ip = false;
     uint8_t ip_version;
-    std::string src_ip;
-    std::string dest_ip;
+    // IPv4 addresses with the first octet in the lowest byte (10.0.0.1 is
+    // 0x0100000A), the order the engine and the rules use. They are kept as
+    // numbers because formatting them as text for every packet was most of
+    // the parser's cost; PacketParser::ipToString() formats one when needed.
+    uint32_t src_ip = 0;
+    uint32_t dest_ip = 0;
     uint8_t protocol;          // TCP=6, UDP=17, ICMP=1
     uint8_t ttl;
     

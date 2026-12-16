@@ -159,7 +159,7 @@ private:
     
     // Output handling
     void outputThreadFunc();
-    void handleOutput(const PacketJob& job, PacketAction action);
+    void handleOutput(PacketJob&& job, PacketAction action);
     
     // Write PCAP header to output file
     bool writeOutputHeader(const PcapGlobalHeader& header);
@@ -170,8 +170,9 @@ private:
     // Reader function
     void readerThreadFunc(const std::string& input_file);
     
-    // Convert ParsedPacket to PacketJob
-    PacketJob createPacketJob(const RawPacket& raw,
+    // Convert ParsedPacket to PacketJob. Moves the packet bytes out of raw
+    // instead of copying them; raw.data is empty afterwards.
+    PacketJob createPacketJob(RawPacket& raw,
                                const ParsedPacket& parsed,
                                uint32_t packet_id);
 };

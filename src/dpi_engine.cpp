@@ -40,8 +40,8 @@ bool DPIEngine::initialize() {
     }
     
     // Create output callback
-    auto output_cb = [this](const PacketJob& job, PacketAction action) {
-        handleOutput(job, action);
+    auto output_cb = [this](PacketJob&& job, PacketAction action) {
+        handleOutput(std::move(job), action);
     };
     
     // Create FP manager (creates FP threads and their queues)
@@ -199,7 +199,7 @@ void DPIEngine::readerThreadFunc(const std::string& input_file) {
         
         // Update global stats
         stats_.total_packets++;
-        stats_.total_bytes += raw.data.size();
+        stats_.total_bytes += job.data.size();  // raw.data was moved into job
         
         if (parsed.has_tcp) {
             stats_.tcp_packets++;
@@ -216,7 +216,7 @@ void DPIEngine::readerThreadFunc(const std::string& input_file) {
     reader.close();
 }
 
-PacketJob DPIEngine::createPacketJob(const RawPacket& raw,
+PacketJob DPIEngine::createPacketJob(RawPacket& raw,
                                       const ParsedPacket& parsed,
                                       uint32_t packet_id) {
     PacketJob job;
@@ -224,26 +224,9 @@ PacketJob DPIEngine::createPacketJob(const RawPacket& raw,
     job.ts_sec = raw.header.ts_sec;
     job.ts_usec = raw.header.ts_usec;
     
-    // Set five-tuple - parse IP addresses from string back to uint32
-    auto parseIP = [](const std::string& ip) -> uint32_t {
-        uint32_t result = 0;
-        uint32_t octet = 0;  // unsigned: 200 << 24 overflows a signed int
-        int shift = 0;
-        for (char c : ip) {
-            if (c == '.') {
-                result |= (octet << shift);
-                shift += 8;
-                octet = 0;
-            } else if (c >= '0' && c <= '9') {
-                octet = octet * 10 + (c - '0');
-            }
-        }
-        result |= (octet << shift);
-        return result;
-    };
-    
-    job.tuple.src_ip = parseIP(parsed.src_ip);
-    job.tuple.dst_ip = parseIP(parsed.dest_ip);
+    // Five-tuple: the parser already gives IP addresses as numbers
+    job.tuple.src_ip = parsed.src_ip;
+    job.tuple.dst_ip = parsed.dest_ip;
     job.tuple.src_port = parsed.src_port;
     job.tuple.dst_port = parsed.dest_port;
     job.tuple.protocol = parsed.protocol;
@@ -251,8 +234,8 @@ PacketJob DPIEngine::createPacketJob(const RawPacket& raw,
     // TCP flags
     job.tcp_flags = parsed.tcp_flags;
     
-    // Copy packet data
-    job.data = raw.data;
+    // Take the packet bytes instead of copying them
+    job.data = std::move(raw.data);
     
     // Calculate offsets
     job.eth_offset = 0;
@@ -290,14 +273,14 @@ void DPIEngine::outputThreadFunc() {
     }
 }
 
-void DPIEngine::handleOutput(const PacketJob& job, PacketAction action) {
+void DPIEngine::handleOutput(PacketJob&& job, PacketAction action) {
     if (action == PacketAction::DROP) {
         stats_.dropped_packets++;
         return;
     }
     
     stats_.forwarded_packets++;
-    output_queue_.push(job);
+    output_queue_.push(std::move(job));  // hand over the bytes, no copy
 }
 
 bool DPIEngine::writeOutputHeader(const PcapGlobalHeader& header) {

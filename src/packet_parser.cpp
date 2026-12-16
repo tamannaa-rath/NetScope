@@ -2,6 +2,7 @@
 #include <sstream>
 #include <iomanip>
 #include <cstring>
+#include <algorithm>
 
 namespace {
 
@@ -10,6 +11,14 @@ namespace {
 // behaviour when the address is not aligned, which packet fields often are.
 uint16_t readBE16(const uint8_t* p) {
     return static_cast<uint16_t>((p[0] << 8) | p[1]);
+}
+
+// Reads an IPv4 address with the first octet in the lowest byte, on any CPU.
+uint32_t readIPv4(const uint8_t* p) {
+    return  static_cast<uint32_t>(p[0])        |
+           (static_cast<uint32_t>(p[1]) << 8)  |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
 }
 
 uint32_t readBE32(const uint8_t* p) {
@@ -77,11 +86,10 @@ bool PacketParser::parseEthernet(const uint8_t* data, size_t len,
         return false;  // Packet too short
     }
     
-    // Parse destination MAC (bytes 0-5)
-    parsed.dest_mac = macToString(data);
-    
-    // Parse source MAC (bytes 6-11)
-    parsed.src_mac = macToString(data + 6);
+    // Destination MAC (bytes 0-5) and source MAC (bytes 6-11), kept as raw
+    // bytes; macToString() formats one for display when needed
+    std::copy(data, data + 6, parsed.dest_mac.begin());
+    std::copy(data + 6, data + 12, parsed.src_mac.begin());
     
     // Parse EtherType (bytes 12-13, big-endian)
     parsed.ether_type = readBE16(data + 12);
@@ -119,15 +127,9 @@ bool PacketParser::parseIPv4(const uint8_t* data, size_t len,
     parsed.ttl = ip_data[8];
     parsed.protocol = ip_data[9];
     
-    // Source IP (bytes 12-15)
-    uint32_t src_ip;
-    std::memcpy(&src_ip, ip_data + 12, 4);
-    parsed.src_ip = ipToString(src_ip);
-    
-    // Destination IP (bytes 16-19)
-    uint32_t dest_ip;
-    std::memcpy(&dest_ip, ip_data + 16, 4);
-    parsed.dest_ip = ipToString(dest_ip);
+    // Source IP (bytes 12-15) and destination IP (bytes 16-19)
+    parsed.src_ip = readIPv4(ip_data + 12);
+    parsed.dest_ip = readIPv4(ip_data + 16);
     
     parsed.has_ip = true;
     offset += ip_header_len;

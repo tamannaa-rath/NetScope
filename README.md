@@ -100,7 +100,7 @@ The program is `build\Release\dpi_engine.exe`.
 
 ## Tests
 
-40 GoogleTest tests cover:
+41 GoogleTest tests cover:
 
 - **Packet parsing:** TCP and UDP fields, truncated and malformed headers, fields at unaligned addresses.
 - **Payload inspection:** SNI, HTTP Host and DNS extraction, including a ClientHello cut off at every possible length.
