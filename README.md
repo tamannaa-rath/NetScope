@@ -54,7 +54,12 @@ Every stage runs on its own thread, and stages are connected by bounded thread-s
 
 `benchmarks/netscope_bench` generates a 750,000-packet capture of 150,000 TLS connections and measures end-to-end throughput for several thread layouts. Results and method are in [docs/benchmarks.md](docs/benchmarks.md).
 
-Benchmarking found that connection-table eviction scanned the whole table for every new connection once it held 100,000 connections. Replacing the scan with a least-recently-used list made eviction O(1): with one worker thread, throughput went from 5,526 to 106,152 packets per second (19.2×) on an 8-core laptop.
+With one worker thread, throughput went from 5,526 to 294,145 packets per second (1.0 Gbit/s) on an 8-core laptop, 53× in total, through two fixes:
+
+- **Connection eviction (19.2×).** Once the connection table held 100,000 connections, every new connection scanned the whole table to find one to evict. A least-recently-used list made eviction O(1).
+- **Per-packet formatting (2.8×).** Profiling with Valgrind showed two-thirds of all CPU work going into formatting IP and MAC addresses as text that was never used. The parser now keeps them as numbers, and packets are moved between threads instead of copied, so the engine does 72% less work.
+
+More worker threads do not make it faster yet: per-packet work is now so small that passing packets between threads costs more. The benchmarks page explains why and what would fix it.
 
 ## Building
 

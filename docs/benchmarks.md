@@ -37,16 +37,42 @@ Machine: AMD Ryzen 7 7730U (8 cores / 16 threads), 14 GB RAM, Windows 11, MSVC 1
 
 Layouts with more than one fast path were barely affected, because each fast path's table stayed under 100,000 connections.
 
-## Throughput by thread layout (after the fix)
+## Removing per-packet formatting from the hot path
+
+Profiling the engine with Valgrind (callgrind, 2 load balancers × 2 fast paths) showed the single reader thread doing 78% of all CPU work, and two-thirds of all work was formatting every packet's IP and MAC addresses as text. Nothing used the MAC text, and the engine immediately parsed the IP text back into numbers. The parser now keeps addresses as numbers, and packets are moved between threads instead of copied.
+
+| Profile (same capture) | Before | After |
+|---|---|---|
+| Total CPU work | 2.05 billion instructions | 0.57 billion (−72%) |
+| Packet parser | 1.45 billion instructions | 19.5 million (74× less) |
+| Reader thread's share of the work | 78% | 25% |
+
+Same machine as above, median of 3 runs:
+
+| Layout | Before | After | Speed-up |
+|---|---|---|---|
+| 1 × 1 | 106,152 packets/s (7.07 s) | 294,145 packets/s (2.55 s) | **2.8×** |
+
+## Overall, one worker thread
+
+| Version | Packets/s | Gbit/s |
+|---|---|---|
+| Original | 5,526 | 0.02 |
+| After the eviction fix | 106,152 | 0.36 |
+| After removing per-packet formatting | 294,145 | 1.01 |
+
+**53× faster in total.**
+
+## Throughput by thread layout (current)
 
 | Layout (LB × FP) | Worker threads | Median time (s) | Packets/s | Gbit/s |
 |---|---|---|---|---|
-| 1 × 1 | 1 | 7.07 | 106,152 | 0.36 |
-| 1 × 2 | 2 | 7.54 | 99,523 | 0.34 |
-| 2 × 2 | 4 | 8.85 | 84,729 | 0.29 |
-| 2 × 4 | 8 | 9.45 | 79,393 | 0.27 |
-| 4 × 4 | 16 | 9.72 | 77,153 | 0.26 |
+| 1 × 1 | 1 | 2.55 | 294,145 | 1.01 |
+| 1 × 2 | 2 | 2.57 | 292,090 | 1.00 |
+| 2 × 2 | 4 | 3.34 | 224,852 | 0.77 |
+| 2 × 4 | 8 | 4.24 | 176,801 | 0.61 |
+| 4 × 4 | 16 | 2.96 | 253,650 | 0.87 |
 
-Same machine and build as above, median of 3 runs. Every run forwarded or dropped all 750,000 packets.
+AMD Ryzen 7 7730U (8 cores / 16 threads), Windows 11, MSVC Release, median of 3 runs. Every run forwarded or dropped all 750,000 packets.
 
-**More worker threads do not make it faster.** Throughput is highest with one fast path and falls slightly as threads are added. The workers are not the bottleneck: each packet also passes through the single reader thread and the single output thread. The reader is the likely limit, because the parser formats every IP and MAC address as text and the engine then parses the IPs back into numbers, and each packet is copied several times on its way through the pipeline. Profiling and removing that per-packet overhead is the next step before adding threads can help.
+**More threads still do not help, and the reason has changed.** Inspecting a packet now takes well under a microsecond, so handing it between threads costs more than the work itself. Each packet crosses three queues (reader → load balancer → fast path → output), and every crossing locks a mutex and may wake a sleeping thread. The reader and output stages also handle every packet on a single thread. The next step for scaling is to move packets between threads in batches, so that one lock and one wake-up cover many packets.
