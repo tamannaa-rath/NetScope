@@ -2,7 +2,7 @@
 #include <iostream>
 #include <cstring>
 
-namespace PacketAnalyzer {
+namespace DPI {
 
 // Magic numbers for PCAP files
 constexpr uint32_t PCAP_MAGIC_NATIVE = 0xa1b2c3d4;  // Native byte order
@@ -116,4 +116,4 @@ uint32_t PcapReader::maybeSwap32(uint32_t value) {
            ((value & 0x000000FF) << 24);
 }
 
-} // namespace PacketAnalyzer
+} // namespace DPI

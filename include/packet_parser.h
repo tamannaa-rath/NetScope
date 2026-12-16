@@ -6,7 +6,7 @@
 #include <array>
 #include "pcap_reader.h"
 
-namespace PacketAnalyzer {
+namespace DPI {
 
 // Ethernet Header (14 bytes)
 // This is the first layer - the "envelope" for the packet
@@ -130,6 +130,6 @@ namespace EtherType {
     constexpr uint16_t ARP  = 0x0806;
 }
 
-} // namespace PacketAnalyzer
+} // namespace DPI
 
 #endif // PACKET_PARSER_H

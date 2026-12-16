@@ -12,7 +12,7 @@ using PortableNet::netToHost32;
 #define ntohs(x) netToHost16(x)
 #define ntohl(x) netToHost32(x)
 
-namespace PacketAnalyzer {
+namespace DPI {
 
 bool PacketParser::parse(const RawPacket& raw, ParsedPacket& parsed) {
     // Initialize parsed packet
@@ -231,4 +231,4 @@ std::string PacketParser::tcpFlagsToString(uint8_t flags) {
     return result.empty() ? "none" : result;
 }
 
-} // namespace PacketAnalyzer
+} // namespace DPI

@@ -6,7 +6,7 @@
 #include <vector>
 #include <fstream>
 
-namespace PacketAnalyzer {
+namespace DPI {
 
 // PCAP Global Header (24 bytes)
 // This is at the very beginning of every .pcap file
@@ -69,6 +69,6 @@ private:
     uint32_t maybeSwap32(uint32_t value);
 };
 
-} // namespace PacketAnalyzer
+} // namespace DPI
 
 #endif // PCAP_READER_H

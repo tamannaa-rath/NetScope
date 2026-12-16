@@ -3,17 +3,27 @@ build/
 build-*/
 
 # Compiled binaries
+/dpi_engine
 *.exe
 *.o
 *.obj
 *.a
+*.lib
 *.dll
 *.so
+*.pdb
 
-# Temporary test files
+# Packet captures produced by running the engine.
+# test_dpi.pcap is the sample input and stays in the repo.
+*.pcap
+!test_dpi.pcap
+
+# Editor and OS files
+.vscode/
+.vs/
+.DS_Store
+Thumbs.db
+
+# Personal scratch files
 t.c
 test.cpp
-
-# Generated PCAP outputs
-blocked_*.pcap
-filtered_test.pcap
