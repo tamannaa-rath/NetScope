@@ -50,6 +50,12 @@ Every stage runs on its own thread, and stages are connected by bounded thread-s
 - **Bounded queues for backpressure.** When a stage falls behind, its queue fills and the stage before it waits instead of using unlimited memory.
 - **Lossless shutdown.** Shutdown goes front to back. Each stage closes its input queue, finishes every packet still in it, and only then exits. A test checks that 20,000 packets sent through deliberately slow workers all come out.
 
+## Performance
+
+`benchmarks/netscope_bench` generates a 750,000-packet capture of 150,000 TLS connections and measures end-to-end throughput for several thread layouts. Results and method are in [docs/benchmarks.md](docs/benchmarks.md).
+
+Benchmarking found that connection-table eviction scanned the whole table for every new connection once it held 100,000 connections. Replacing the scan with a least-recently-used list made eviction O(1): with one worker thread, throughput went from 5,526 to 106,152 packets per second (19.2×) on an 8-core laptop.
+
 ## Building
 
 Needs CMake 3.16+ and a C++17 compiler. There are no other dependencies.
@@ -94,11 +100,12 @@ The program is `build\Release\dpi_engine.exe`.
 
 ## Tests
 
-35 GoogleTest tests cover:
+40 GoogleTest tests cover:
 
 - **Packet parsing:** TCP and UDP fields, truncated and malformed headers, fields at unaligned addresses.
 - **Payload inspection:** SNI, HTTP Host and DNS extraction, including a ClientHello cut off at every possible length.
 - **Rules:** IP, application, exact and wildcard domain, and port rules, and saving and loading rules files.
+- **Connection tracking:** least-recently-used eviction, keeping connection state, and cleanup.
 - **Robustness:** 20,000 randomly corrupted packets through every parsing step.
 - **The whole engine:** captures run end to end with blocking rules, in several thread layouts, checking that every packet is either forwarded or dropped.
 - **Shutdown:** 20,000 packets through deliberately slow workers, all of which must come out.
@@ -134,6 +141,8 @@ src/
   pcap_reader.cpp        PCAP file reading
   types.cpp              shared types and SNI-to-application mapping
 tests/                   automated tests
+benchmarks/              throughput benchmark
+docs/                    benchmark results
 generate_test_pcap.py    builds the sample capture
 ```
 

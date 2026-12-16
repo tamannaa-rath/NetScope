@@ -3,6 +3,7 @@
 
 #include "types.h"
 #include <unordered_map>
+#include <list>
 #include <shared_mutex>
 #include <vector>
 #include <chrono>
@@ -77,10 +78,20 @@ private:
     int fp_id_;
     size_t max_connections_;
     
+    // Connections ordered from least to most recently used. The front is
+    // always the connection to evict, so eviction takes constant time
+    // instead of scanning the whole table.
+    std::list<FiveTuple> lru_;
+    
+    struct Entry {
+        Connection conn;
+        std::list<FiveTuple>::iterator lru_pos;  // this connection's place in lru_
+    };
+    
     // Connection table
     // Note: FiveTuple hash ensures consistent mapping, so we don't need
     // to handle bidirectional flows specially here
-    std::unordered_map<FiveTuple, Connection, FiveTupleHash> connections_;
+    std::unordered_map<FiveTuple, Entry, FiveTupleHash> connections_;
     
     // Statistics
     size_t total_seen_ = 0;

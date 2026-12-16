@@ -82,6 +82,7 @@ if(NETSCOPE_BUILD_TESTS)
         tests/packet_parser_test.cpp
         tests/sni_extractor_test.cpp
         tests/rule_manager_test.cpp
+        tests/connection_tracker_test.cpp
         tests/robustness_test.cpp
         tests/engine_test.cpp
         tests/pipeline_shutdown_test.cpp

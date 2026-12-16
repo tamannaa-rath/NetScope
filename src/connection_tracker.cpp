@@ -18,10 +18,13 @@ Connection* ConnectionTracker::getOrCreateConnection(const FiveTuple& tuple) {
     auto it = connections_.find(tuple);
     
     if (it != connections_.end()) {
-        return &it->second;
+        // Mark as most recently used: move it to the back of the list.
+        // splice() relinks the node without copying, in constant time.
+        lru_.splice(lru_.end(), lru_, it->second.lru_pos);
+        return &it->second.conn;
     }
     
-    // Check if we need to evict old connections
+    // Table full: drop the least recently used connection
     if (connections_.size() >= max_connections_) {
         evictOldest();
     }
@@ -33,22 +36,23 @@ Connection* ConnectionTracker::getOrCreateConnection(const FiveTuple& tuple) {
     conn.first_seen = std::chrono::steady_clock::now();
     conn.last_seen = conn.first_seen;
     
-    auto result = connections_.emplace(tuple, std::move(conn));
+    lru_.push_back(tuple);
+    auto result = connections_.emplace(tuple, Entry{std::move(conn), std::prev(lru_.end())});
     total_seen_++;
     
-    return &result.first->second;
+    return &result.first->second.conn;
 }
 
 Connection* ConnectionTracker::getConnection(const FiveTuple& tuple) {
     auto it = connections_.find(tuple);
     if (it != connections_.end()) {
-        return &it->second;
+        return &it->second.conn;
     }
     
     // Try reverse tuple (for bidirectional matching)
     auto rev = connections_.find(tuple.reverse());
     if (rev != connections_.end()) {
-        return &rev->second;
+        return &rev->second.conn;
     }
     
     return nullptr;
@@ -90,7 +94,7 @@ void ConnectionTracker::blockConnection(Connection* conn) {
 void ConnectionTracker::closeConnection(const FiveTuple& tuple) {
     auto it = connections_.find(tuple);
     if (it != connections_.end()) {
-        it->second.state = ConnectionState::CLOSED;
+        it->second.conn.state = ConnectionState::CLOSED;
     }
 }
 
@@ -100,9 +104,10 @@ size_t ConnectionTracker::cleanupStale(std::chrono::seconds timeout) {
     
     for (auto it = connections_.begin(); it != connections_.end(); ) {
         auto age = std::chrono::duration_cast<std::chrono::seconds>(
-            now - it->second.last_seen);
+            now - it->second.conn.last_seen);
         
-        if (age > timeout || it->second.state == ConnectionState::CLOSED) {
+        if (age > timeout || it->second.conn.state == ConnectionState::CLOSED) {
+            lru_.erase(it->second.lru_pos);
             it = connections_.erase(it);
             removed++;
         } else {
@@ -118,7 +123,7 @@ std::vector<Connection> ConnectionTracker::getAllConnections() const {
     result.reserve(connections_.size());
     
     for (const auto& pair : connections_) {
-        result.push_back(pair.second);
+        result.push_back(pair.second.conn);
     }
     
     return result;
@@ -139,26 +144,23 @@ ConnectionTracker::TrackerStats ConnectionTracker::getStats() const {
 
 void ConnectionTracker::clear() {
     connections_.clear();
+    lru_.clear();
 }
 
 void ConnectionTracker::forEach(std::function<void(const Connection&)> callback) const {
     for (const auto& pair : connections_) {
-        callback(pair.second);
+        callback(pair.second.conn);
     }
 }
 
 void ConnectionTracker::evictOldest() {
-    if (connections_.empty()) return;
+    if (lru_.empty()) return;
     
-    // Find oldest connection
-    auto oldest = connections_.begin();
-    for (auto it = connections_.begin(); it != connections_.end(); ++it) {
-        if (it->second.last_seen < oldest->second.last_seen) {
-            oldest = it;
-        }
-    }
-    
-    connections_.erase(oldest);
+    // The least recently used connection is always at the front of the list,
+    // so this is O(1). The old version scanned every connection to find the
+    // oldest, which made each new connection O(n) once the table was full.
+    connections_.erase(lru_.front());
+    lru_.pop_front();
 }
 
 // ============================================================================
