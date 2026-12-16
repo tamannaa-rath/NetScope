@@ -11,6 +11,23 @@ if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+option(NETSCOPE_BUILD_TESTS "Build the unit tests (downloads GoogleTest)" ON)
+
+# Build everything with a sanitizer (GCC/Clang only):
+#   -DNETSCOPE_SANITIZER=address    AddressSanitizer + UndefinedBehaviorSanitizer
+#   -DNETSCOPE_SANITIZER=thread     ThreadSanitizer
+set(NETSCOPE_SANITIZER "" CACHE STRING "address, thread, or empty for none")
+
+if(NETSCOPE_SANITIZER STREQUAL "address")
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+elseif(NETSCOPE_SANITIZER STREQUAL "thread")
+    add_compile_options(-fsanitize=thread)
+    add_link_options(-fsanitize=thread)
+elseif(NOT NETSCOPE_SANITIZER STREQUAL "")
+    message(FATAL_ERROR "NETSCOPE_SANITIZER must be address, thread or empty")
+endif()
+
 find_package(Threads REQUIRED)
 
 
@@ -40,8 +57,31 @@ target_link_libraries(dpi_engine PRIVATE dpi_core)
 
 
 # Tests (run with: ctest --test-dir build --output-on-failure)
-enable_testing()
+if(NETSCOPE_BUILD_TESTS)
+    enable_testing()
 
-add_executable(pipeline_shutdown_test tests/pipeline_shutdown_test.cpp)
-target_link_libraries(pipeline_shutdown_test PRIVATE dpi_core)
-add_test(NAME pipeline_shutdown_test COMMAND pipeline_shutdown_test)
+    include(FetchContent)
+    FetchContent_Declare(
+        googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG        v1.18.0
+        GIT_SHALLOW    TRUE
+    )
+    # Use the same C runtime as the rest of the project on Windows
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+
+    add_executable(netscope_tests
+        tests/packet_parser_test.cpp
+        tests/sni_extractor_test.cpp
+        tests/rule_manager_test.cpp
+        tests/robustness_test.cpp
+        tests/engine_test.cpp
+        tests/pipeline_shutdown_test.cpp
+    )
+    target_link_libraries(netscope_tests PRIVATE dpi_core GTest::gtest_main)
+
+    include(GoogleTest)
+    gtest_discover_tests(netscope_tests DISCOVERY_TIMEOUT 60)
+endif()

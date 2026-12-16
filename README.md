@@ -1,5 +1,7 @@
 # NetScope
 
+![CI](https://github.com/tamannaa-rath/NetScope/actions/workflows/ci.yml/badge.svg)
+
 A multithreaded deep packet inspection (DPI) engine in C++17. It reads a packet capture, identifies which application each connection belongs to, even for encrypted HTTPS traffic, and writes out a filtered capture with blocked traffic removed.
 
 ```
@@ -92,11 +94,29 @@ The program is `build\Release\dpi_engine.exe`.
 
 ## Tests
 
+35 GoogleTest tests cover:
+
+- **Packet parsing:** TCP and UDP fields, truncated and malformed headers, fields at unaligned addresses.
+- **Payload inspection:** SNI, HTTP Host and DNS extraction, including a ClientHello cut off at every possible length.
+- **Rules:** IP, application, exact and wildcard domain, and port rules, and saving and loading rules files.
+- **Robustness:** 20,000 randomly corrupted packets through every parsing step.
+- **The whole engine:** captures run end to end with blocking rules, in several thread layouts, checking that every packet is either forwarded or dropped.
+- **Shutdown:** 20,000 packets through deliberately slow workers, all of which must come out.
+
 ```bash
 ctest --test-dir build --output-on-failure
 ```
 
-On Windows, add `-C Release`.
+On Windows, add `-C Release`. CMake downloads GoogleTest the first time you configure.
+
+To run the tests under a sanitizer (Linux or macOS, GCC or Clang):
+
+```bash
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DNETSCOPE_SANITIZER=address   # AddressSanitizer + UBSan
+cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DNETSCOPE_SANITIZER=thread    # ThreadSanitizer
+```
+
+CI runs all four builds on every push: Linux Release, AddressSanitizer + UBSan, ThreadSanitizer, and Windows (MSVC).
 
 ## Project structure
 

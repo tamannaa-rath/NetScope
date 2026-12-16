@@ -12,7 +12,7 @@ namespace DPI {
 
 uint32_t RuleManager::parseIP(const std::string& ip) {
     uint32_t result = 0;
-    int octet = 0;
+    uint32_t octet = 0;  // unsigned: 200 << 24 overflows a signed int
     int shift = 0;
     
     for (char c : ip) {

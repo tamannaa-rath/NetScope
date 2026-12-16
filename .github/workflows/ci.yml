@@ -1,0 +1,77 @@
+# Builds NetScope and runs every test on each push and pull request:
+# a normal Linux build, the same tests under AddressSanitizer + UBSan and under
+# ThreadSanitizer, and a Windows (MSVC) build.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (GCC, Release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run the engine on the sample capture
+        run: ./build/dpi_engine test_dpi.pcap output.pcap --block-app YouTube
+
+
+  sanitizers:
+    name: Linux (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: AddressSanitizer + UBSan
+            sanitizer: address
+          - name: ThreadSanitizer
+            sanitizer: thread
+    steps:
+      - uses: actions/checkout@v7
+
+      # Recent Ubuntu kernels randomise memory more than the sanitizers
+      # support; this restores the setting they expect.
+      - name: Reduce address-space randomisation for sanitizers
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DNETSCOPE_SANITIZER=${{ matrix.sanitizer }}
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+
+  windows:
+    name: Windows (MSVC, Release)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure

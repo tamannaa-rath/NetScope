@@ -227,7 +227,7 @@ PacketJob DPIEngine::createPacketJob(const RawPacket& raw,
     // Set five-tuple - parse IP addresses from string back to uint32
     auto parseIP = [](const std::string& ip) -> uint32_t {
         uint32_t result = 0;
-        int octet = 0;
+        uint32_t octet = 0;  // unsigned: 200 << 24 overflows a signed int
         int shift = 0;
         for (char c : ip) {
             if (c == '.') {

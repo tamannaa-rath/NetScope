@@ -1,6 +1,6 @@
 // Checks that stopping the pipeline never loses packets.
 //
-// The workers are deliberately slowed down, so plenty of packets are still
+// The fast paths are deliberately slowed down, so plenty of packets are still
 // waiting in the queues when stop is called. A correct shutdown must still
 // deliver every one of them before the threads exit.
 
@@ -8,26 +8,15 @@
 #include "load_balancer.h"
 #include "rule_manager.h"
 
+#include <gtest/gtest.h>
+
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
-#include <iostream>
 #include <thread>
 
 using namespace DPI;
 
 namespace {
-
-int failures = 0;
-
-void check(bool condition, const std::string& message) {
-    if (condition) {
-        std::cout << "  PASS  " << message << "\n";
-    } else {
-        std::cout << "  FAIL  " << message << "\n";
-        failures++;
-    }
-}
 
 PacketJob makeJob(uint32_t id) {
     PacketJob job;
@@ -43,12 +32,13 @@ PacketJob makeJob(uint32_t id) {
     return job;
 }
 
-// Sends `total` packets through num_lbs load balancers and fps_per_lb fast
-// paths each, with every fast path pausing on each packet, then stops the
-// pipeline straight away and counts what came out.
-void runPipeline(int num_lbs, int fps_per_lb, uint32_t total) {
-    std::cout << "\n" << num_lbs << " load balancer(s) x " << fps_per_lb
-              << " fast path(s) each, " << total << " packets\n";
+class PipelineShutdown : public ::testing::TestWithParam<std::pair<int, int>> {};
+
+}  // namespace
+
+TEST_P(PipelineShutdown, DeliversEveryQueuedPacket) {
+    const auto [num_lbs, fps_per_lb] = GetParam();
+    constexpr uint32_t total = 20000;
 
     RuleManager rules;
     std::atomic<uint64_t> delivered{0};
@@ -66,7 +56,6 @@ void runPipeline(int num_lbs, int fps_per_lb, uint32_t total) {
 
     FPManager fps(num_lbs * fps_per_lb, &rules, slow_output);
     LBManager lbs(num_lbs, fps_per_lb, fps.getQueuePtrs());
-
     fps.startAll();
     lbs.startAll();
 
@@ -79,28 +68,17 @@ void runPipeline(int num_lbs, int fps_per_lb, uint32_t total) {
     lbs.stopAll();
     fps.stopAll();
 
-    auto lb_stats = lbs.getAggregatedStats();
-    auto fp_stats = fps.getAggregatedStats();
-
-    check(lb_stats.total_received == total,
-          "load balancers received all " + std::to_string(total) +
-          " packets (got " + std::to_string(lb_stats.total_received) + ")");
-    check(fp_stats.total_processed == total,
-          "fast paths processed all " + std::to_string(total) +
-          " packets (got " + std::to_string(fp_stats.total_processed) + ")");
-    check(delivered.load() == total,
-          "every packet reached the output (got " +
-          std::to_string(delivered.load()) + ")");
-    check(fp_stats.total_forwarded + fp_stats.total_dropped == total,
-          "forwarded + dropped equals packets in");
+    const auto lb_stats = lbs.getAggregatedStats();
+    const auto fp_stats = fps.getAggregatedStats();
+    EXPECT_EQ(lb_stats.total_received, total);
+    EXPECT_EQ(fp_stats.total_processed, total);
+    EXPECT_EQ(delivered.load(), total);
+    EXPECT_EQ(fp_stats.total_forwarded + fp_stats.total_dropped, total);
 }
 
-}  // namespace
-
-int main() {
-    runPipeline(1, 1, 20000);
-    runPipeline(2, 2, 20000);
-
-    std::cout << "\n" << (failures == 0 ? "All checks passed" : "Some checks FAILED") << "\n";
-    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
-}
+INSTANTIATE_TEST_SUITE_P(ThreadLayouts, PipelineShutdown,
+                         ::testing::Values(std::pair{1, 1}, std::pair{2, 2}),
+                         [](const auto& info) {
+                             return std::to_string(info.param.first) + "lb_x_" +
+                                    std::to_string(info.param.second) + "fp";
+                         });
