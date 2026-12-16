@@ -56,6 +56,12 @@ add_executable(dpi_engine src/main_dpi.cpp)
 target_link_libraries(dpi_engine PRIVATE dpi_core)
 
 
+# Throughput benchmark (run: build/netscope_bench, or build\Release\netscope_bench.exe)
+add_executable(netscope_bench benchmarks/netscope_bench.cpp)
+target_include_directories(netscope_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(netscope_bench PRIVATE dpi_core)
+
+
 # Tests (run with: ctest --test-dir build --output-on-failure)
 if(NETSCOPE_BUILD_TESTS)
     enable_testing()

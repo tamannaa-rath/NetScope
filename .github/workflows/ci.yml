@@ -31,6 +31,9 @@ jobs:
       - name: Run the engine on the sample capture
         run: ./build/dpi_engine test_dpi.pcap output.pcap --block-app YouTube
 
+      - name: Run a short benchmark
+        run: ./build/netscope_bench --flows 5000 --runs 1 --layouts 1x1,2x2
+
 
   sanitizers:
     name: Linux (${{ matrix.name }})
